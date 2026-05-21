@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>靜宜大學 114年學士後教育學分班滿意度調查</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@300;400;700&family=Noto+Sans+TC:wght@300;400;500&display=swap" rel="stylesheet">
+    <style>
+        body { 
+            font-family: 'Noto Sans TC', sans-serif; 
+            background-color: #fdfcf8; 
+            color: #4a453f; 
+        }
+        h1, h2, h3 { 
+            font-family: 'Noto Serif TC', serif; 
+        }
+        .paper-card { 
+            background: #fffdf9; 
+            border: 1px solid #e5e0d8; 
+            box-shadow: 0 10px 15px -3px rgba(0,0,0,0.05); 
+        }
+        
+        /* 自訂拉桿樣式與行動裝置觸控優化 */
+        input[type=range] { 
+            accent-color: #8b7355; 
+            /* 讓觸控區域變大 */
+            -webkit-appearance: none;
+            width: 100%;
+            height: 8px;
+            background: #e5e0d8;
+            border-radius: 5px;
+            outline: none;
+        }
+        
+        /* 放大拉桿按鈕，方便手指拖曳 */
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: #8b7355;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        input[type=range]::-moz-range-thumb {
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            background: #8b7355;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+
+        /* 取消手機雙擊放大的延遲，讓按鈕反應更靈敏 */
+        button, input[type="button"] { 
+            touch-action: manipulation; 
+        }
+        
+        @media print { 
+            @page { size: A4 portrait; margin: 1.5cm; }
+            .no-print { display: none !important; } 
+            body { background-color: white; margin: 0; padding: 0; }
+            .paper-card { border: none !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; } 
+            .print-container { width: 100% !important; max-width: 100% !important; }
+            .page-break-inside-avoid { page-break-inside: avoid; }
+            .print-bg-gray { background-color: #f3f4f6 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .print-border { border-color: #e5e7eb !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen py-8 px-4 flex flex-col items-center">
+
+    <div id="app" class="w-full max-w-2xl mx-auto"></div>
+
+    <!-- 自訂提示框 (Toast) -->
+    <div id="toast" class="fixed top-5 left-1/2 transform -translate-x-1/2 bg-gray-800 text-white px-6 py-3 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300 z-50"></div>
+
+    <!-- 簡易單一輸入彈窗 -->
+    <div id="modal-overlay" class="fixed inset-0 bg-black/40 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-[#fffdf9] p-6 rounded-lg shadow-xl w-11/12 max-w-sm border border-[#e5e0d8]">
+            <h3 id="modal-title" class="text-lg font-bold mb-2 font-serif text-[#4a453f]"></h3>
+            <p id="modal-hint" class="text-sm text-gray-500 mb-4 hidden"></p>
+            <input type="password" id="modal-input" class="hidden w-full border border-gray-300 p-2 mb-4 rounded bg-transparent focus:outline-none focus:ring-2 focus:ring-[#8b7355]" />
+            <div class="flex justify-end gap-3 mt-4">
+                <button id="modal-cancel" class="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded transition">取消</button>
+                <button id="modal-confirm" class="px-4 py-2 bg-[#8b7355] text-white rounded hover:bg-[#6d5a42] transition shadow">確認</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 進階複合表單彈窗 (註冊/登入用) -->
+    <div id="custom-modal-overlay" class="fixed inset-0 bg-black/40 backdrop-blur-sm hidden items-center justify-center z-50">
+        <div class="bg-[#fffdf9] p-8 rounded-lg shadow-xl w-11/12 max-w-md border border-[#e5e0d8]" id="custom-modal-content">
+            <!-- 內容動態注入 -->
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, updateProfile, signOut } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        // 增加 setDoc 與 getDoc 用於教師權限管理
+        import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyCAaJA8RfxL_TQ93Gn6mKIy5eeXFC2mGEM",
+            authDomain: "pu-114-1-qnr.firebaseapp.com",
+            projectId: "pu-114-1-qnr",
+            storageBucket: "pu-114-1-qnr.firebasestorage.app",
+            messagingSenderId: "771523303751",
+            appId: "1:771523303751:web:3fb1a7b57541bc7f731462",
+            measurementId: "G-X0FV3V476X"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        const DB_COLLECTION = "survey_results";
+        const TEACHERS_COLLECTION = "teachers"; // 教師權限名冊
+
+        const courses = ["教學原理", "普通數學", "國音及說話", "國民小學數學領域教材教法", "自然科學概論", "班級經營實務"];
+
+        window.state = {
+            formData: {
+                name: '', scores: {}, impressiveCourse: '', impressiveReason: '',
+                recommendTeacher: '', teacherReason: '', feedback: '', timestamp: null
+            }
+        };
+
+        courses.forEach(c => window.state.formData.scores[c] = "8");
+        window.isSuperAdmin = false; // 總管理員標記
+
+        window.showToast = (message) => {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('opacity-0', 'pointer-events-none');
+            setTimeout(() => toast.classList.add('opacity-0', 'pointer-events-none'), 3000);
+        };
+
+        window.openModal = ({ title, hint, isInput, type = 'text', onConfirm }) => {
+            const overlay = document.getElementById('modal-overlay');
+            const titleEl = document.getElementById('modal-title');
+            const hintEl = document.getElementById('modal-hint');
+            const inputEl = document.getElementById('modal-input');
+            
+            titleEl.textContent = title;
+            if (hint) { hintEl.textContent = hint; hintEl.classList.remove('hidden'); } else { hintEl.classList.add('hidden'); }
+            if (isInput) { 
+                inputEl.type = type; inputEl.value = ''; inputEl.classList.remove('hidden'); 
+                setTimeout(() => inputEl.focus(), 100);
+            } else { inputEl.classList.add('hidden'); }
+
+            overlay.classList.remove('hidden'); overlay.classList.add('flex');
+
+            const cleanup = () => { overlay.classList.add('hidden'); overlay.classList.remove('flex'); };
+            document.getElementById('modal-cancel').onclick = cleanup;
+            document.getElementById('modal-confirm').onclick = () => {
+                cleanup(); if (onConfirm) onConfirm(isInput ? inputEl.value : true);
+            };
+        };
+
+        window.openCustomModal = (htmlContent) => {
+            document.getElementById('custom-modal-content').innerHTML = htmlContent;
+            document.getElementById('custom-modal-overlay').classList.remove('hidden');
+            document.getElementById('custom-modal-overlay').classList.add('flex');
+        };
+
+        window.closeCustomModal = () => {
+            document.getElementById('custom-modal-overlay').classList.add('hidden');
+            document.getElementById('custom-modal-overlay').classList.remove('flex');
+        };
+
+        window.render = (step) => {
+            const container = document.getElementById('app');
+            container.className = "w-full max-w-2xl mx-auto";
+            
+            if (step === 1) {
+                container.innerHTML = `
+                    <div class="paper-card p-10 rounded-lg text-center mt-10">
+                        <h1 class="text-3xl mb-4 font-bold text-[#3a352f]">靜宜大學</h1>
+                        <h2 class="text-xl mb-8 text-[#5a554f]">114年偏遠學校學士後教育學分班<br><span class="text-sm">(國民小學教育班)</span></h2>
+                        <div class="w-16 h-[1px] bg-[#8b7355] mx-auto mb-8"></div>
+                        <p class="mb-6 text-lg tracking-widest">課程滿意度調查問卷</p>
+                        
+                        <input type="text" id="username" placeholder="請輸入姓名 (若匿名請留空)" class="w-full max-w-sm p-3 mb-8 border border-[#e5e0d8] rounded bg-transparent focus:outline-none focus:ring-1 focus:ring-[#8b7355] text-center">
+                        <button onclick="window.checkPasswordAndStart()" class="block w-full max-w-sm mx-auto bg-[#8b7355] text-white px-8 py-3 rounded hover:bg-[#6d5a42] transition shadow-md">開始填寫</button>
+                        
+                        <div class="mt-16 pt-6 border-t border-[#e5e0d8] flex flex-wrap justify-center items-center gap-4 text-sm">
+                            <button onclick="window.showTeacherLogin()" class="text-[#8b7355] font-bold hover:text-[#6d5a42] transition flex items-center gap-1">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1"></path></svg>
+                                老師端登入
+                            </button>
+                            <span class="text-[#e5e0d8]">|</span>
+                            <button onclick="window.requestAdminRegistration()" class="text-[#a09a8f] hover:text-[#4a453f] transition">新增教師帳號</button>
+                            <span class="text-[#e5e0d8]">|</span>
+                            <button onclick="window.showSuperAdminLogin()" class="text-[#a09a8f] hover:text-[#4a453f] transition font-bold">總管理端</button>
+                        </div>
+                    </div>
+                `;
+            } else if (step === 2) {
+                let options = courses.map(c => `
+                    <div class="mb-6 p-4 border border-[#f0ebe1] rounded bg-white">
+                        <div class="flex justify-between mb-2">
+                            <label class="font-bold text-[#4a453f]">${c} <span class="text-sm text-gray-500 font-normal">(2學分)</span></label>
+                            <span id="val-${c}" class="text-[#8b7355] font-bold">${window.state.formData.scores[c]} 分</span>
+                        </div>
+                        <input type="range" min="1" max="10" value="${window.state.formData.scores[c]}" class="w-full cursor-pointer" 
+                            oninput="document.getElementById('val-${c}').textContent = this.value + ' 分'; window.state.formData.scores['${c}'] = this.value;">
+                        <div class="flex justify-between text-xs text-gray-400 mt-1"><span>1分 (極不滿意)</span><span>10分 (非常滿意)</span></div>
+                    </div>
+                `).join('');
+
+                container.innerHTML = `<div class="paper-card p-8 rounded-lg mt-4"><h2 class="text-2xl mb-2 font-bold border-b border-[#e5e0d8] pb-4">各科目滿意度評分</h2><p class="text-sm text-gray-500 mb-6">請拖曳拉桿為每門課程評分 (1-10分)</p>${options}<div class="flex gap-4 mt-8"><button onclick="window.render(1)" class="w-1/3 border border-[#d5d0c8] py-3 rounded text-gray-600 hover:bg-gray-50 transition">返回</button><button onclick="window.render(3)" class="w-2/3 bg-[#8b7355] text-white py-3 rounded shadow hover:bg-[#6d5a42] transition">下一頁</button></div></div>`;
+            } else if (step === 3) {
+                const { impressiveCourse, impressiveReason, recommendTeacher, teacherReason, feedback } = window.state.formData;
+                container.innerHTML = `
+                    <div class="paper-card p-8 rounded-lg mt-4">
+                        <h2 class="text-2xl mb-6 font-bold border-b border-[#e5e0d8] pb-4">總結與回饋</h2>
+                        <div class="mb-5"><label class="block mb-2 font-bold">最有印象的科目？<span class="text-red-500">*</span></label><input id="impressiveCourse" value="${impressiveCourse}" placeholder="填寫科目名稱" class="w-full p-3 border border-[#e5e0d8] rounded bg-transparent focus:ring-1 focus:ring-[#8b7355] outline-none"></div>
+                        <div class="mb-6"><label class="block mb-2 font-bold">為什麼對該科目最有印象？<span class="text-red-500">*</span></label><textarea id="impressiveReason" placeholder="請簡述原因..." class="w-full h-24 p-3 border border-[#e5e0d8] rounded bg-transparent focus:ring-1 focus:ring-[#8b7355] outline-none">${impressiveReason}</textarea></div>
+                        <div class="mb-5"><label class="block mb-2 font-bold">最推薦的老師？<span class="text-red-500">*</span></label><input id="recommendTeacher" value="${recommendTeacher}" placeholder="填寫老師姓名" class="w-full p-3 border border-[#e5e0d8] rounded bg-transparent focus:ring-1 focus:ring-[#8b7355] outline-none"></div>
+                        <div class="mb-6"><label class="block mb-2 font-bold">推薦該老師的原因為何？<span class="text-red-500">*</span></label><textarea id="teacherReason" placeholder="請簡述原因..." class="w-full h-24 p-3 border border-[#e5e0d8] rounded bg-transparent focus:ring-1 focus:ring-[#8b7355] outline-none">${teacherReason}</textarea></div>
+                        <div class="mb-8"><label class="block mb-2 font-bold">對推廣教育開課或授課教師的建議<span class="text-red-500">*</span></label><textarea id="feedback" placeholder="任何建議與回饋..." class="w-full h-24 p-3 border border-[#e5e0d8] rounded bg-transparent focus:ring-1 focus:ring-[#8b7355] outline-none">${feedback}</textarea></div>
+                        <div class="flex gap-4"><button onclick="window.saveStep3Data(); window.render(2)" class="w-1/3 border border-[#d5d0c8] py-3 rounded text-gray-600 hover:bg-gray-50 transition">返回修改</button><button id="submitBtn" onclick="window.submitForm()" class="w-2/3 bg-[#8b7355] text-white py-3 rounded shadow hover:bg-[#6d5a42] transition flex justify-center items-center">送出問卷</button></div>
+                    </div>`;
+            }
+        };
+
+        window.checkPasswordAndStart = () => {
+            window.state.formData.name = document.getElementById('username').value.trim() || '匿名';
+            window.openModal({
+                title: '請輸入防護密碼', hint: '提示：開課第一天日期 (如115年5月5日 1150505)', isInput: true, type: 'password',
+                onConfirm: (val) => {
+                    if (val === '1140804') window.render(2);
+                    else window.showToast('密碼錯誤，請重新確認');
+                }
+            });
+        };
+
+        window.saveStep3Data = () => {
+            window.state.formData.impressiveCourse = document.getElementById('impressiveCourse').value.trim();
+            window.state.formData.impressiveReason = document.getElementById('impressiveReason').value.trim();
+            window.state.formData.recommendTeacher = document.getElementById('recommendTeacher').value.trim();
+            window.state.formData.teacherReason = document.getElementById('teacherReason').value.trim();
+            window.state.formData.feedback = document.getElementById('feedback').value.trim();
+        }
+
+        window.submitForm = async () => {
+            window.saveStep3Data();
+            const { impressiveCourse, impressiveReason, recommendTeacher, teacherReason, feedback } = window.state.formData;
+            if (!impressiveCourse || !impressiveReason || !recommendTeacher || !teacherReason || !feedback) return window.showToast('請填寫所有必填欄位 (*)');
+
+            const btn = document.getElementById('submitBtn');
+            btn.innerHTML = '傳送中...'; btn.disabled = true;
+
+            try {
+                window.state.formData.timestamp = new Date().toISOString();
+                await addDoc(collection(db, DB_COLLECTION), window.state.formData);
+                document.getElementById('app').innerHTML = `<div class="paper-card p-10 mt-10 text-center rounded-lg"><h2 class="text-3xl text-[#8b7355] mb-4">感謝您的填寫！</h2><p class="text-gray-600 mb-8">您的寶貴意見我們已經收到了。</p><button onclick="location.reload()" class="border border-[#8b7355] text-[#8b7355] px-6 py-2 rounded hover:bg-[#8b7355] hover:text-white transition">返回首頁</button></div>`;
+            } catch (error) {
+                window.showToast('送出失敗，請檢查網路狀態');
+                btn.innerHTML = '重新送出'; btn.disabled = false;
+            }
+        };
+
+        window.showSuperAdminLogin = () => {
+            const html = `
+                <h3 class="text-2xl font-bold font-serif mb-2 text-[#4a453f] border-b pb-4">系統總管理端</h3>
+                <p class="text-sm text-gray-500 mb-4 mt-2">僅限最高管理員登入</p>
+                <div class="space-y-4">
+                    <div><label class="block text-sm text-gray-600 mb-1">管理帳號</label><input id="saAccount" type="text" class="w-full p-2 border rounded bg-transparent focus:ring-1 focus:ring-[#8b7355]"></div>
+                    <div><label class="block text-sm text-gray-600 mb-1">管理密碼</label><input id="saPwd" type="password" class="w-full p-2 border rounded bg-transparent focus:ring-1 focus:ring-[#8b7355]"></div>
+                </div>
+                <div class="flex justify-end gap-3 mt-8">
+                    <button onclick="window.closeCustomModal()" class="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded">取消</button>
+                    <button onclick="window.processSuperAdminLogin()" class="px-4 py-2 bg-red-800 text-white rounded hover:bg-red-900 shadow">登入總管</button>
+                </div>
+            `;
+            window.openCustomModal(html);
+        };
+
+        window.processSuperAdminLogin = () => {
+            const acc = document.getElementById('saAccount').value;
+            const pwd = document.getElementById('saPwd').value;
+            if(acc === 'Admin' && pwd === '1140804') {
+                window.isSuperAdmin = true;
+                window.teacherName = "總管理員";
+                window.closeCustomModal();
+                window.fetchAdminData();
+            } else {
+                window.showToast("帳號或密碼錯誤");
+            }
+        };
+
+        window.deleteTeacher = (uid) => {
+            window.openModal({
+                title: '確認刪除教師權限？',
+                hint: '刪除後該名教師將立刻失去登入後台的資格。',
+                isInput: false,
+                onConfirm: async () => {
+                    try {
+                        await deleteDoc(doc(db, TEACHERS_COLLECTION, uid));
+                        window.showToast('該教師權限已撤銷');
+                        window.fetchAdminData(); // 重新整理畫面
+                    } catch(e) { window.showToast('刪除失敗'); }
+                }
+            });
+        };
+
+        window.requestAdminRegistration = () => {
+            window.openModal({
+                title: '教師註冊驗證', hint: '請輸入後台建置授權碼', isInput: true, type: 'password',
+                onConfirm: (val) => {
+                    if (val === '660828') window.showTeacherRegisterForm();
+                    else window.showToast('授權密碼錯誤');
+                }
+            });
+        };
+
+        window.showTeacherRegisterForm = () => {
+            const html = `
+                <h3 class="text-2xl font-bold font-serif mb-6 text-[#4a453f] border-b pb-2">新增教師帳號</h3>
+                <div class="space-y-4">
+                    <div><label class="block text-sm text-gray-600 mb-1">教師姓名</label><input id="regName" type="text" class="w-full p-2 border rounded bg-transparent focus:ring-1 focus:ring-[#8b7355]"></div>
+                    <div><label class="block text-sm text-gray-600 mb-1">Email 信箱 <span class="text-xs text-red-400">(做為登入帳號與收取驗證信)</span></label><input id="regEmail" type="email" class="w-full p-2 border rounded bg-transparent focus:ring-1 focus:ring-[#8b7355]"></div>
+                    <div><label class="block text-sm text-gray-600 mb-1">設定密碼 <span class="text-xs text-red-400">(至少6個字元)</span></label><input id="regPwd" type="password" class="w-full p-2 border rounded bg-transparent focus:ring-1 focus:ring-[#8b7355]"></div>
+                    <div><label class="block text-sm text-gray-600 mb-1">確認密碼</label><input id="regPwdConfirm" type="password" class="w-full p-2 border rounded bg-transparent focus:ring-1 focus:ring-[#8b7355]"></div>
+                </div>
+                <div class="flex justify-end gap-3 mt-8">
+                    <button onclick="window.closeCustomModal()" class="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded">取消</button>
+                    <button onclick="window.processTeacherRegistration()" class="px-4 py-2 bg-[#8b7355] text-white rounded hover:bg-[#6d5a42] shadow" id="regBtn">註冊並發送驗證信</button>
+                </div>
+            `;
+            window.openCustomModal(html);
+        };
+
+        window.processTeacherRegistration = async () => {
+            const name = document.getElementById('regName').value.trim();
+            const email = document.getElementById('regEmail').value.trim();
+            const pwd = document.getElementById('regPwd').value;
+            const pwdConfirm = document.getElementById('regPwdConfirm').value;
+
+            if(!name || !email || !pwd) return window.showToast("請填寫完整資訊");
+            if(pwd !== pwdConfirm) return window.showToast("兩次密碼輸入不一致");
+            if(pwd.length < 6) return window.showToast("密碼長度至少需要 6 碼");
+
+            document.getElementById('regBtn').disabled = true;
+            document.getElementById('regBtn').innerText = "處理中...";
+
+            try {
+                const userCredential = await createUserWithEmailAndPassword(auth, email, pwd);
+                const user = userCredential.user;
+                await updateProfile(user, { displayName: name });
+                
+                // 【核心更新】: 將教師存入 Firestore 名冊中，方便總管理員管控
+                await setDoc(doc(db, TEACHERS_COLLECTION, user.uid), {
+                    name: name,
+                    email: email,
+                    createdAt: new Date().toISOString()
+                });
+
+                await sendEmailVerification(user);
+                await signOut(auth);
+                await signInAnonymously(auth);
+
+                window.closeCustomModal();
+                window.showToast("註冊成功！請前往 Email 信箱點擊驗證連結後，再重新登入。");
+            } catch (error) {
+                console.error("註冊失敗詳細錯誤: ", error);
+                let msg = "註冊失敗: " + (error.message || "未知錯誤");
+                
+                if(error.code === 'auth/email-already-in-use') msg = "該 Email 已經被註冊過了";
+                if(error.code === 'auth/invalid-email') msg = "Email 格式不正確";
+                if(error.code === 'auth/operation-not-allowed') msg = "Firebase 未啟用「電子郵件/密碼」登入，請管理員至後台開啟！";
+                if(error.code === 'auth/weak-password') msg = "密碼長度太短或太弱";
+                
+                window.showToast(msg);
+                document.getElementById('regBtn').disabled = false;
+                document.getElementById('regBtn').innerText = "註冊並發送驗證信";
+            }
+        };
+
+        window.showTeacherLogin = () => {
+            const html = `
+                <h3 class="text-2xl font-bold font-serif mb-2 text-[#4a453f]">教師後台登入</h3>
+                <p class="text-sm text-gray-500 mb-6 border-b pb-4">請輸入註冊時的 Email 與密碼</p>
+                <div class="space-y-4">
+                    <div><label class="block text-sm text-gray-600 mb-1">Email 信箱</label><input id="loginEmail" type="email" class="w-full p-2 border rounded bg-transparent focus:ring-1 focus:ring-[#8b7355]"></div>
+                    <div><label class="block text-sm text-gray-600 mb-1">密碼</label><input id="loginPwd" type="password" class="w-full p-2 border rounded bg-transparent focus:ring-1 focus:ring-[#8b7355]"></div>
+                </div>
+                <div class="flex justify-end gap-3 mt-8">
+                    <button onclick="window.closeCustomModal()" class="px-4 py-2 text-gray-500 hover:bg-gray-100 rounded">取消</button>
+                    <button onclick="window.processTeacherLogin()" class="px-4 py-2 bg-[#8b7355] text-white rounded hover:bg-[#6d5a42] shadow" id="loginBtn">登入後台</button>
+                </div>
+            `;
+            window.openCustomModal(html);
+        };
+
+        window.processTeacherLogin = async () => {
+            const email = document.getElementById('loginEmail').value.trim();
+            const pwd = document.getElementById('loginPwd').value;
+
+            if(!email || !pwd) return window.showToast("請輸入信箱與密碼");
+
+            document.getElementById('loginBtn').disabled = true;
+            document.getElementById('loginBtn').innerText = "驗證中...";
+
+            try {
+                const userCredential = await signInWithEmailAndPassword(auth, email, pwd);
+                const user = userCredential.user;
+
+                if (!user.emailVerified) {
+                    await signOut(auth);
+                    await signInAnonymously(auth);
+                    window.showToast("登入失敗：請先至信箱點擊「驗證連結」開通帳號。");
+                    document.getElementById('loginBtn').disabled = false;
+                    document.getElementById('loginBtn').innerText = "登入後台";
+                    return;
+                }
+
+                // 【核心更新】: 檢查教師是否在名冊中 (是否被總管理員刪除)
+                const teacherDoc = await getDoc(doc(db, TEACHERS_COLLECTION, user.uid));
+                if(!teacherDoc.exists()) {
+                    await signOut(auth);
+                    await signInAnonymously(auth);
+                    window.showToast("登入失敗：您的帳號已被管理員停用或刪除。");
+                    window.closeCustomModal();
+                    return;
+                }
+
+                window.isSuperAdmin = false;
+                window.closeCustomModal();
+                window.teacherName = user.displayName || "老師";
+                window.fetchAdminData();
+            } catch (error) {
+                console.error("登入失敗詳細錯誤: ", error);
+                let msg = "登入失敗，請檢查信箱與密碼是否正確";
+                
+                if(error.code === 'auth/invalid-credential' || error.code === 'auth/wrong-password' || error.code === 'auth/user-not-found') {
+                    msg = "帳號或密碼錯誤";
+                } else if (error.code === 'auth/too-many-requests') {
+                    msg = "嘗試次數過多，請稍後再試";
+                }
+
+                window.showToast(msg);
+                document.getElementById('loginBtn').disabled = false;
+                document.getElementById('loginBtn').innerText = "登入後台";
+            }
+        };
+
+        window.fetchAdminData = async () => {
+            document.getElementById('app').innerHTML = `<div class="text-center mt-20 text-gray-500">正在載入後台資料...</div>`;
+            try {
+                // 如果是總管理員，額外抓取教師名冊
+                if(window.isSuperAdmin) {
+                    const tSnapshot = await getDocs(collection(db, TEACHERS_COLLECTION));
+                    window.teacherData = [];
+                    tSnapshot.forEach(d => window.teacherData.push({ uid: d.id, ...d.data() }));
+                    window.teacherData.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+                }
+
+                // 抓取學生問卷資料
+                const querySnapshot = await getDocs(collection(db, DB_COLLECTION));
+                window.adminData = [];
+                querySnapshot.forEach(doc => {
+                    window.adminData.push({ id: doc.id, ...doc.data() });
+                });
+                window.adminData.sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp));
+                
+                window.renderAdminList();
+            } catch (error) {
+                console.error(error);
+                document.getElementById('app').innerHTML = `<div class="text-center mt-20 text-red-500">讀取資料失敗，請確認 Firebase 權限設定。</div>`;
+            }
+        };
+
+        window.renderAdminList = () => {
+            const container = document.getElementById('app');
+            container.className = "w-full max-w-4xl mx-auto mt-4"; 
+            const totalResponses = window.adminData.length;
+
+            // 計算平均分數圖表
+            let courseAverages = {};
+            courses.forEach(c => courseAverages[c] = 0);
+            
+            if (totalResponses > 0) {
+                window.adminData.forEach(data => {
+                    courses.forEach(c => { courseAverages[c] += parseFloat(data.scores[c]) || 0; });
+                });
+                courses.forEach(c => { courseAverages[c] = (courseAverages[c] / totalResponses).toFixed(1); });
+            }
+
+            let chartHtml = '';
+            if (totalResponses > 0) {
+                chartHtml = `
+                    <div class="paper-card p-8 mb-6 no-print rounded-lg">
+                        <h3 class="text-xl font-bold font-serif mb-6 text-[#4a453f] border-b pb-2 border-[#e5e0d8]">學生對各科滿意度平均統計</h3>
+                        <div class="space-y-5">
+                            ${courses.map(c => {
+                                const avg = courseAverages[c];
+                                const widthPercent = (avg / 10) * 100;
+                                return `
+                                    <div>
+                                        <div class="flex justify-between text-sm mb-1.5">
+                                            <span class="font-bold text-gray-700">${c}</span>
+                                            <span class="text-[#8b7355] font-bold text-base">${avg} <span class="text-xs font-normal text-gray-400">分</span></span>
+                                        </div>
+                                        <div class="w-full bg-[#f0ebe1] rounded-full h-3 shadow-inner">
+                                            <div class="bg-gradient-to-r from-[#a68f6f] to-[#8b7355] h-3 rounded-full transition-all duration-1000 ease-out" style="width: ${widthPercent}%"></div>
+                                        </div>
+                                    </div>
+                                `;
+                            }).join('')}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // 教師管理面板 (僅總管可見)
+            let teacherManageHtml = '';
+            if (window.isSuperAdmin) {
+                const tList = window.teacherData.map(t => `
+                    <div class="flex justify-between items-center p-3 bg-white rounded border border-[#e5e0d8] mb-2">
+                        <div>
+                            <span class="font-bold text-[#4a453f]">${t.name}</span> 
+                            <span class="text-xs text-gray-500 ml-2">${t.email}</span>
+                        </div>
+                        <button onclick="window.deleteTeacher('${t.uid}')" class="text-red-500 hover:text-red-700 text-sm border border-red-200 px-3 py-1 rounded bg-red-50">撤銷權限(刪除)</button>
+                    </div>
+                `).join('');
+                
+                teacherManageHtml = `
+                    <div class="paper-card p-8 mb-6 no-print rounded-lg bg-red-50/30">
+                        <h3 class="text-xl font-bold font-serif mb-4 text-[#4a453f] border-b pb-2 border-red-100 flex items-center gap-2">
+                            <span class="text-red-800">總管專區：教師權限管理</span>
+                        </h3>
+                        <div class="max-h-60 overflow-y-auto pr-2">
+                            ${window.teacherData.length > 0 ? tList : '<p class="text-sm text-gray-500">目前尚無教師註冊</p>'}
+                        </div>
+                    </div>
+                `;
+            }
+
+            // 問卷列表
+            let cardsHtml = window.adminData.map(data => `
+                <div class="paper-card p-6 mb-4 rounded relative hover:shadow-md transition">
+                    <div class="flex justify-between items-start mb-4 border-b pb-2">
+                        <h3 class="font-bold text-lg text-[#8b7355]">${data.name}</h3>
+                        <span class="text-xs text-gray-400 no-print">${new Date(data.timestamp).toLocaleString()}</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-4 text-sm mb-4 bg-gray-50 p-3 rounded">
+                        ${courses.map(c => `<div>${c}: <span class="font-bold text-gray-700">${data.scores[c]}</span> 分</div>`).join('')}
+                    </div>
+                    <div class="text-sm space-y-2">
+                        <p class="truncate"><strong>印象最深：</strong>${data.impressiveCourse} (原因: ${data.impressiveReason})</p>
+                        <p class="truncate"><strong>推薦教師：</strong>${data.recommendTeacher} (原因: ${data.teacherReason})</p>
+                        <p class="bg-yellow-50 p-2 mt-2 border-l-4 border-yellow-400 truncate"><strong>建議：</strong>${data.feedback}</p>
+                    </div>
+                    <div class="absolute top-4 right-4 flex gap-3 no-print">
+                        <button onclick="window.viewStudent('${data.id}')" class="text-blue-500 hover:text-blue-700 text-sm font-bold bg-blue-50 px-2 py-1 rounded">檢視/列印</button>
+                        <button onclick="window.confirmDelete('${data.id}')" class="text-red-400 hover:text-red-600 text-sm">刪除</button>
+                    </div>
+                </div>
+            `).join('');
+
+            if(window.adminData.length === 0) cardsHtml = '<p class="text-center text-gray-500 py-10">目前尚無回饋資料</p>';
+
+            const displayName = window.teacherName ? `${window.teacherName} 您好` : '後台管理員';
+            const roleBadge = window.isSuperAdmin ? '<span class="bg-red-800 text-white text-xs px-2 py-1 rounded ml-2 align-middle">總管理員</span>' : '';
+
+            container.innerHTML = `
+                <div class="paper-card p-6 mb-6 no-print flex flex-col md:flex-row justify-between items-start md:items-center bg-[#fdfcf8] gap-4">
+                    <div>
+                        <h2 class="text-2xl font-bold font-serif text-[#4a453f]">問卷資料管理區</h2>
+                        <p class="text-sm text-[#8b7355] mt-2 font-bold">${displayName} ${roleBadge}</p>
+                        <p class="text-sm text-gray-500 mt-1">共收到 ${totalResponses} 份問卷</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="window.exportCSV()" class="bg-green-600 text-white px-4 py-2 rounded text-sm hover:bg-green-700 transition shadow">匯出 CSV 檔</button>
+                        <button onclick="location.reload()" class="bg-gray-500 text-white px-4 py-2 rounded text-sm hover:bg-gray-600 transition shadow">安全登出</button>
+                    </div>
+                </div>
+                ${teacherManageHtml}
+                ${chartHtml}
+                <div id="admin-list" class="space-y-4">${cardsHtml}</div>
+            `;
+        };
+
+        window.viewStudent = (id) => {
+            const data = window.adminData.find(d => d.id === id);
+            if (!data) return;
+
+            const container = document.getElementById('app');
+            container.className = "w-full max-w-3xl mx-auto mt-4 print-container";
+
+            let scoresHtml = courses.map(c => `
+                <div class="flex justify-between py-2 border-b print-border">
+                    <span class="text-gray-700">${c}</span>
+                    <span class="font-bold text-[#8b7355] text-lg">${data.scores[c]} 分</span>
+                </div>
+            `).join('');
+
+            container.innerHTML = `
+                <div class="no-print mb-4 flex justify-between items-center">
+                    <button onclick="window.renderAdminList()" class="border border-gray-400 text-gray-600 px-4 py-2 rounded hover:bg-gray-100 transition">&larr; 返回列表</button>
+                    <button onclick="window.print()" class="bg-[#8b7355] text-white px-6 py-2 rounded shadow hover:bg-[#6d5a42] transition">列印本頁 (A4)</button>
+                </div>
+                <div class="paper-card p-10 bg-white min-h-[297mm]">
+                    <div class="text-center mb-8 border-b-2 border-[#8b7355] pb-6">
+                        <h1 class="text-3xl font-bold font-serif mb-2 text-[#3a352f]">靜宜大學</h1>
+                        <h2 class="text-xl font-serif text-[#5a554f]">114年偏遠學校學士後教育學分班</h2>
+                        <h3 class="text-lg font-serif text-gray-600 mt-2">課程滿意度調查 - 個人回饋表</h3>
+                    </div>
+                    <div class="flex justify-between mb-8 text-lg border-b print-border pb-4">
+                        <div><strong class="text-gray-600">學員姓名：</strong> <span class="font-bold">${data.name}</span></div>
+                        <div><strong class="text-gray-600">填寫時間：</strong> ${new Date(data.timestamp).toLocaleString()}</div>
+                    </div>
+                    <div class="mb-10 page-break-inside-avoid">
+                        <h3 class="text-xl font-bold mb-4 bg-gray-100 print-bg-gray p-2 border-l-4 border-[#8b7355]">一、 課程滿意度評分</h3>
+                        <div class="grid grid-cols-2 gap-x-12 gap-y-2">${scoresHtml}</div>
+                    </div>
+                    <div class="mb-4 page-break-inside-avoid">
+                        <h3 class="text-xl font-bold mb-4 bg-gray-100 print-bg-gray p-2 border-l-4 border-[#8b7355]">二、 綜合回饋</h3>
+                        <div class="mb-6"><div class="font-bold text-lg mb-2 text-gray-800">1. 最有印象的科目？</div><div class="p-4 border print-border rounded text-gray-700 min-h-[3rem] bg-[#fdfcf8]">${data.impressiveCourse}</div></div>
+                        <div class="mb-6"><div class="font-bold text-lg mb-2 text-gray-800">2. 為什麼對該科目最有印象？</div><div class="p-4 border print-border rounded text-gray-700 min-h-[5rem] whitespace-pre-wrap bg-[#fdfcf8]">${data.impressiveReason}</div></div>
+                        <div class="mb-6"><div class="font-bold text-lg mb-2 text-gray-800">3. 最推薦的老師？</div><div class="p-4 border print-border rounded text-gray-700 min-h-[3rem] bg-[#fdfcf8]">${data.recommendTeacher}</div></div>
+                        <div class="mb-6"><div class="font-bold text-lg mb-2 text-gray-800">4. 推薦該老師的原因為何？</div><div class="p-4 border print-border rounded text-gray-700 min-h-[5rem] whitespace-pre-wrap bg-[#fdfcf8]">${data.teacherReason}</div></div>
+                        <div class="mb-6"><div class="font-bold text-lg mb-2 text-gray-800">5. 對推廣教育開課或授課教師的建議</div><div class="p-4 border print-border rounded text-gray-700 min-h-[6rem] whitespace-pre-wrap bg-[#fdfcf8]">${data.feedback}</div></div>
+                    </div>
+                    <div class="mt-16 text-center text-sm text-gray-400 border-t pt-4 print-border">- 靜宜大學推廣教育處 留存備查 -</div>
+                </div>
+            `;
+        };
+
+        window.confirmDelete = (id) => {
+            window.openModal({
+                title: '確認刪除', hint: '這筆回饋資料將被永久刪除，確定嗎？', isInput: false,
+                onConfirm: async () => {
+                    try {
+                        await deleteDoc(doc(db, DB_COLLECTION, id));
+                        window.showToast('已刪除');
+                        window.fetchAdminData();
+                    } catch (error) { window.showToast('刪除失敗'); }
+                }
+            });
+        };
+
+        window.exportCSV = () => {
+            if(window.adminData.length === 0) return window.showToast('沒有資料可匯出');
+            let header = ["時間", "姓名", ...courses, "印象深刻科目", "印象深刻原因", "推薦教師", "推薦教師原因", "建議與回饋"];
+            const escapeCSV = (str) => `"${String(str).replace(/"/g, '""')}"`;
+            let rows = [header.map(escapeCSV).join(',')];
+
+            window.adminData.forEach(d => {
+                let row = [
+                    new Date(d.timestamp).toLocaleString(), d.name, ...courses.map(c => d.scores[c]),
+                    d.impressiveCourse, d.impressiveReason, d.recommendTeacher, d.teacherReason, d.feedback
+                ];
+                rows.push(row.map(escapeCSV).join(','));
+            });
+
+            const csvString = '\uFEFF' + rows.join('\n'); 
+            const blob = new Blob([csvString], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            link.setAttribute("download", `滿意度調查_${new Date().toISOString().slice(0,10).replace(/-/g, "")}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+            window.showToast('已下載 CSV 檔案！');
+        };
+
+        window.onload = async () => {
+            try {
+                window.isSuperAdmin = false;
+                await signInAnonymously(auth);
+                window.render(1);
+            } catch (error) {
+                document.getElementById('app').innerHTML = `<div class="text-center mt-20 text-red-500">系統初始化失敗。<br><span class="text-sm">${error.message}</span></div>`;
+            }
+        };
+    </script>
+</body>
+</html>
